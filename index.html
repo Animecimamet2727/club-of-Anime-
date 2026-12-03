@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sahibindanime - Club of Anime</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+
+    <!-- App Container -->
+    <div id="app" class="max-w-4xl mx-auto p-4">
+        <!-- Dinamik içerik buraya gelecek -->
+    </div>
+
+    <script>
+        // Veritabanı Simülasyonu (LocalStorage)
+        const getDB = () => JSON.parse(localStorage.getItem('anime_db')) || { users: [], listings: [], quests: [] };
+        const saveDB = (db) => localStorage.setItem('anime_db', JSON.stringify(db));
+
+        // Varsayılan görevler (Genin ve A Seviye örnekleri)
+        function initDefaultData() {
+            let db = getDB();
+            if (db.quests.length === 0) {
+                db.quests.push(
+                    { id: 1, title: 'Yıldırım Nefesinin Bütün Formları', reward: 700, rank: 'Genin', desc: 'Temel formları çalış ve kanıtla.' },
+                    { id: 2, title: 'Karanlıkta Ejderha Avı (A Seviye)', reward: 1000, rank: 'Jounin', desc: 'Zorlu A seviye gizli görevi tamamla.' }
+                );
+                saveDB(db);
+            }
+        }
+        initDefaultData();
+
+        let currentUser = JSON.parse(localStorage.getItem('current_user')) || null;
+        let currentTab = 'market';
+
+        function render() {
+            const app = document.getElementById('app');
+            if (!currentUser) {
+                app.innerHTML = renderAuth();
+            } else {
+                app.innerHTML = renderDashboard();
+            }
+        }
+
+        // --- GİRİŞ / KAYIT EKRANI ---
+        function renderAuth() {
+            return `
+                <div class="flex flex-col items-center justify-center min-h-[80vh]">
+                    <div class="bg-slate-800 p-8 rounded-xl shadow-2xl w-full max-w-md border border-slate-700">
+                        <h1 class="text-3xl font-bold text-center text-amber-400 mb-2">Club of Anime</h1>
+                        <p class="text-center text-slate-400 mb-6">www.clubofanime.com.tr</p>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-1">E-posta Adresi</label>
+                                <input type="email" id="auth-email" class="w-full bg-slate-900 border border-slate-700 rounded p-2 focus:outline-none focus:border-amber-400" placeholder="ornek@anime.com">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1">Şifre</label>
+                                <input type="password" id="auth-password" class="w-full bg-slate-900 border border-slate-700 rounded p-2 focus:outline-none focus:border-amber-400" placeholder="••••••••">
+                            </div>
+                            <button onclick="handleAuth()" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-2 rounded transition">Giriş Yap / Kayıt Ol</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function handleAuth() {
+            const email = document.getElementById('auth-email').value;
+            const pass = document.getElementById('auth-password').value;
+            if(!email || !pass) { alert('Lütfen alanları doldurun!'); return; }
+
+            let db = getDB();
+            let user = db.users.find(u => u.email === email);
+
+            if (!user) {
+                const isAdmin = db.users.length === 0;
+                user = {
+                    email,
+                    pass,
+                    br: 200,
+                    brc: 0,
+                    rank: 'Genin',
+                    isAdmin
+                };
+                db.users.push(user);
+                saveDB(db);
+                alert('Kayıt başarılı! 200 BR hesabına eklendi.');
+            } else if (user.pass !== pass) {
+                alert('Şifre hatalı!');
+                return;
+            }
+
+            currentUser = user;
+            localStorage.setItem('current_user', JSON.stringify(currentUser));
+            render();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('current_user');
+            render();
+        }
+
+        // --- ANA PANEL ---
+        function renderDashboard() {
+            let db = getDB();
+            currentUser = db.users.find(u => u.email === currentUser.email);
+            
+            // Rütbeye göre sonraki rütbe ve gereken BR hesaplama
+            let nextRankInfo = "";
+            let canUpgrade = false;
+
+            if (currentUser.rank === 'Genin') {
+                let missing = 500 - currentUser.br;
+                if (missing <= 0) {
+                    nextRankInfo = `<button onclick="upgradeRank('Chunin')" class="bg-amber-500 text-slate-950 text-xs px-2 py-0.5 rounded font-bold hover:bg-amber-400 animate-pulse">Chunin Ol! (500 BR)</button>`;
+                    canUpgrade = true;
+                } else {
+                    nextRankInfo = `Chunin için ${missing} BR daha lazım`;
+                }
+            } else if (currentUser.rank === 'Chunin') {
+                let missing = 1500 - currentUser.br;
+                if (missing <= 0) {
+                    nextRankInfo = `<button onclick="upgradeRank('Jounin')" class="bg-amber-500 text-slate-950 text-xs px-2 py-0.5 rounded font-bold hover:bg-amber-400 animate-pulse">Jounin Ol! (1500 BR)</button>`;
+                    canUpgrade = true;
+                } else {
+                    nextRankInfo = `Jounin için ${missing} BR daha lazım`;
+                }
+            } else {
+                nextRankInfo = `Maksimum Rütbe (Jounin)`;
+            }
+
+            return `
+                <div class="space-y-6">
+                    <!-- Üst Bilgi Barı -->
+                    <div class="bg-slate-800 p-4 rounded-xl flex justify-between items-center border border-slate-700">
+                        <div>
+                            <h2 class="text-xl font-bold text-amber-400">Sahibindanime</h2>
+                            <p class="text-xs text-slate-400">${currentUser.email} | Rütbe: <span class="text-amber-300 font-bold">${currentUser.rank}</span></p>
+                            <p class="text-[11px] text-slate-500 mt-1">${nextRankInfo}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-emerald-400 font-bold text-lg">${currentUser.br} BR <span class="text-xs text-slate-400">${currentUser.brc} BRC</span></div>
+                            <button onclick="logout()" class="text-xs text-red-400 hover:underline">Çıkış Yap</button>
+                        </div>
+                    </div>
+
+                    <!-- Sekmeler -->
+                    <div class="flex space-x-2 border-b border-slate-700 pb-2">
+                        <button onclick="switchTab('market')" class="px-4 py-2 rounded ${currentTab === 'market' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 hover:bg-slate-700'}">Pazar Yeri</button>
+                        <button onclick="switchTab('quests')" class="px-4 py-2 rounded ${currentTab === 'quests' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 hover:bg-slate-700'}">Özel Görevler</button>
+                        ${currentUser.isAdmin ? `<button onclick="switchTab('admin')" class="px-4 py-2 rounded ${currentTab === 'admin' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 hover:bg-slate-700'}">Yönetim Paneli</button>` : ''}
+                    </div>
+
+                    <!-- İçerik Alanı -->
+                    <div id="tab-content">
+                        ${currentTab === 'market' ? renderMarket() : currentTab === 'quests' ? renderQuests() : renderAdmin()}
+                    </div>
+                </div>
+            `;
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            render();
+        }
+
+        function upgradeRank(newRank) {
+            let db = getDB();
+            currentUser.rank = newRank;
+            let uIndex = db.users.findIndex(u => u.email === currentUser.email);
+            db.users[uIndex] = currentUser;
+            saveDB(db);
+            render();
+            alert(`Tebrikler! Artık bir ${newRank} oldun! Yeni görevlerin kilidi açıldı.`);
+        }
+
+        // --- PAZAR YERİ ---
+        function renderMarket() {
+            let db = getDB();
+            return `
+                <div class="space-y-4">
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <h3 class="font-bold text-amber-400 mb-2">İlan Ver</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            <input type="text" id="item-title" placeholder="Ürün Adı (Örn: Manga Cilt 1)" class="bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <input type="number" id="item-price" placeholder="Fiyat (BR)" class="bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <button onclick="addListing()" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded p-2 text-sm font-bold">İlanı Yayınla</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${db.listings.length === 0 ? '<p class="text-slate-500 col-span-2">Henüz ilan bulunmuyor.</p>' : 
+                          db.listings.map((l, index) => `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-bold text-lg">${l.title}</h4>
+                                    <p class="text-xs text-slate-400">Satıcı: ${l.seller}</p>
+                                    <p class="text-emerald-400 font-bold mt-1">${l.price} BR</p>
+                                </div>
+                                <button onclick="buyItem(${index})" class="bg-amber-500 hover:bg-amber-600 text-slate-950 px-3 py-1 rounded text-sm font-bold">Satın Al</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function addListing() {
+            const title = document.getElementById('item-title').value;
+            const price = parseInt(document.getElementById('item-price').value);
+            if(!title || !price) { alert('Tüm alanları doldurun!'); return; }
+
+            let db = getDB();
+            db.listings.push({ title, price, seller: currentUser.email });
+            saveDB(db);
+            render();
+        }
+
+        function buyItem(index) {
+            let db = getDB();
+            let listing = db.listings[index];
+            if (currentUser.br < listing.price) {
+                alert('Yeterli BR paran yok!');
+                return;
+            }
+            currentUser.br -= listing.price;
+            db.listings.splice(index, 1);
+            
+            let uIndex = db.users.findIndex(u => u.email === currentUser.email);
+            db.users[uIndex] = currentUser;
+
+            saveDB(db);
+            render();
+            alert('Ürün başarıyla satın alındı!');
+        }
+
+        // --- GÖREVLER (RÜTBEYE GÖRE LİSTELEME) ---
+        function renderQuests() {
+            let db = getDB();
+            // Kullanıcının rütbesine göre görevleri filtrele (Genin görevlerini herkes, Chunin/Jounin görevlerini sadece yetkililer/uygun rütbeliler görür)
+            let availableQuests = db.quests.filter(q => {
+                if (q.rank === 'Jounin') return currentUser.rank === 'Jounin';
+                if (q.rank === 'Chunin') return currentUser.rank === 'Chunin' || currentUser.rank === 'Jounin';
+                return true; // Genin görevleri herkesin
+            });
+
+            return `
+                <div class="space-y-4">
+                    <h3 class="font-bold text-amber-400">Görev Panosu (${currentUser.rank} Rütbesi Görevleri)</h3>
+                    <div class="space-y-3">
+                        ${availableQuests.length === 0 ? '<p class="text-slate-500">Bu rütbede henüz görev yok.</p>' : 
+                          availableQuests.map((q) => `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex justify-between items-center">
+                                <div>
+                                    <div class="flex items-center space-x-2">
+                                        <h4 class="font-bold">${q.title}</h4>
+                                        <span class="text-[10px] bg-slate-700 px-2 py-0.5 rounded text-amber-300">${q.rank || 'Genin'}</span>
+                                    </div>
+                                    <p class="text-xs text-slate-400 mt-1">${q.desc}</p>
+                                    <span class="inline-block mt-2 bg-amber-500/10 text-amber-400 text-xs px-2 py-1 rounded border border-amber-500/20">Ödül: ${q.reward} BR</span>
+                                </div>
+                                <button onclick="completeQuest(${q.reward})" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded text-sm font-bold">Görevi Tamamla</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function completeQuest(reward) {
+            let db = getDB();
+            currentUser.br += reward;
+            let uIndex = db.users.findIndex(u => u.email === currentUser.email);
+            db.users[uIndex] = currentUser;
+            saveDB(db);
+            render();
+            alert(`Tebrikler! Görevi tamamladın ve ${reward} BR kazandın!`);
+        }
+
+        // --- YÖNETİM PANELİ (ADMIN) ---
+        function renderAdmin() {
+            let db = getDB();
+            return `
+                <div class="space-y-6">
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <h3 class="font-bold text-amber-400 mb-2">Yeni Özel Görev Ekle (A Seviye vb.)</h3>
+                        <div class="space-y-2">
+                            <input type="text" id="quest-title" placeholder="Görev Adı (Örn: A Seviye Yıldırım Eğitimi)" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <input type="number" id="quest-reward" placeholder="Ödül Miktarı (BR)" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <select id="quest-rank" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                                <option value="Genin">Genin Seviyesi</option>
+                                <option value="Chunin">Chunin Seviyesi</option>
+                                <option value="Jounin">Jounin (A Seviye) Görevi</option>
+                            </select>
+                            <textarea id="quest-desc" placeholder="Görev Açıklaması" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm"></textarea>
+                            <button onclick="addQuest()" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold w-full py-2 rounded text-sm">Görevi Yayınla</button>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <h3 class="font-bold text-amber-400 mb-2">Kayıtlı Üyeler ve Rütbeler</h3>
+                        <div class="space-y-2">
+                            ${db.users.map(u => `
+                                <div class="flex justify-between items-center bg-slate-900 p-3 rounded border border-slate-800 text-sm">
+                                    <div>
+                                        <span class="font-semibold">${u.email}</span> ${u.isAdmin ? '<span class="text-xs bg-red-500/20 text-red-400 px-1 rounded">Admin</span>' : ''}
+                                    </div>
+                                    <div class="text-right text-xs text-slate-400">
+                                        Rütbe: <span class="text-amber-400 font-bold">${u.rank}</span> | Bakiye: <span class="text-emerald-400">${u.br} BR</span>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function addQuest() {
+            const title = document.getElementById('quest-title').value;
+            const reward = parseInt(document.getElementById('quest-reward').value);
+            const rank = document.getElementById('quest-rank').value;
+            const desc = document.getElementById('quest-desc').value;
+
+            if(!title || !reward) { alert('Başlık ve ödül zorunludur!'); return; }
+
+            let db = getDB();
+            db.quests.push({ id: Date.now(), title, reward, rank, desc });
+            saveDB(db);
+            render();
+            alert('Görev eklendi!');
+        }
+
+        render();
+    </script>
+</body>
+</html><!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sahibindanime - Club of Anime</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen font-sans">
+
+    <!-- App Container -->
+    <div id="app" class="max-w-4xl mx-auto p-4">
+        <!-- Dinamik içerik buraya gelecek -->
+    </div>
+
+    <script>
+        // Veritabanı Simülasyonu (LocalStorage)
+        const getDB = () => JSON.parse(localStorage.getItem('anime_db')) || { users: [], listings: [], quests: [] };
+        const saveDB = (db) => localStorage.setItem('anime_db', JSON.stringify(db));
+
+        // Varsayılan görevler (Genin ve A Seviye örnekleri)
+        function initDefaultData() {
+            let db = getDB();
+            if (db.quests.length === 0) {
+                db.quests.push(
+                    { id: 1, title: 'Yıldırım Nefesinin Bütün Formları', reward: 700, rank: 'Genin', desc: 'Temel formları çalış ve kanıtla.' },
+                    { id: 2, title: 'Karanlıkta Ejderha Avı (A Seviye)', reward: 1000, rank: 'Jounin', desc: 'Zorlu A seviye gizli görevi tamamla.' }
+                );
+                saveDB(db);
+            }
+        }
+        initDefaultData();
+
+        let currentUser = JSON.parse(localStorage.getItem('current_user')) || null;
+        let currentTab = 'market';
+
+        function render() {
+            const app = document.getElementById('app');
+            if (!currentUser) {
+                app.innerHTML = renderAuth();
+            } else {
+                app.innerHTML = renderDashboard();
+            }
+        }
+
+        // --- GİRİŞ / KAYIT EKRANI ---
+        function renderAuth() {
+            return `
+                <div class="flex flex-col items-center justify-center min-h-[80vh]">
+                    <div class="bg-slate-800 p-8 rounded-xl shadow-2xl w-full max-w-md border border-slate-700">
+                        <h1 class="text-3xl font-bold text-center text-amber-400 mb-2">Club of Anime</h1>
+                        <p class="text-center text-slate-400 mb-6">www.clubofanime.com.tr</p>
+                        
+                        <div class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-1">E-posta Adresi</label>
+                                <input type="email" id="auth-email" class="w-full bg-slate-900 border border-slate-700 rounded p-2 focus:outline-none focus:border-amber-400" placeholder="ornek@anime.com">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-1">Şifre</label>
+                                <input type="password" id="auth-password" class="w-full bg-slate-900 border border-slate-700 rounded p-2 focus:outline-none focus:border-amber-400" placeholder="••••••••">
+                            </div>
+                            <button onclick="handleAuth()" class="w-full bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold py-2 rounded transition">Giriş Yap / Kayıt Ol</button>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function handleAuth() {
+            const email = document.getElementById('auth-email').value;
+            const pass = document.getElementById('auth-password').value;
+            if(!email || !pass) { alert('Lütfen alanları doldurun!'); return; }
+
+            let db = getDB();
+            let user = db.users.find(u => u.email === email);
+
+            if (!user) {
+                const isAdmin = db.users.length === 0;
+                user = {
+                    email,
+                    pass,
+                    br: 200,
+                    brc: 0,
+                    rank: 'Genin',
+                    isAdmin
+                };
+                db.users.push(user);
+                saveDB(db);
+                alert('Kayıt başarılı! 200 BR hesabına eklendi.');
+            } else if (user.pass !== pass) {
+                alert('Şifre hatalı!');
+                return;
+            }
+
+            currentUser = user;
+            localStorage.setItem('current_user', JSON.stringify(currentUser));
+            render();
+        }
+
+        function logout() {
+            currentUser = null;
+            localStorage.removeItem('current_user');
+            render();
+        }
+
+        // --- ANA PANEL ---
+        function renderDashboard() {
+            let db = getDB();
+            currentUser = db.users.find(u => u.email === currentUser.email);
+            
+            // Rütbeye göre sonraki rütbe ve gereken BR hesaplama
+            let nextRankInfo = "";
+            let canUpgrade = false;
+
+            if (currentUser.rank === 'Genin') {
+                let missing = 500 - currentUser.br;
+                if (missing <= 0) {
+                    nextRankInfo = `<button onclick="upgradeRank('Chunin')" class="bg-amber-500 text-slate-950 text-xs px-2 py-0.5 rounded font-bold hover:bg-amber-400 animate-pulse">Chunin Ol! (500 BR)</button>`;
+                    canUpgrade = true;
+                } else {
+                    nextRankInfo = `Chunin için ${missing} BR daha lazım`;
+                }
+            } else if (currentUser.rank === 'Chunin') {
+                let missing = 1500 - currentUser.br;
+                if (missing <= 0) {
+                    nextRankInfo = `<button onclick="upgradeRank('Jounin')" class="bg-amber-500 text-slate-950 text-xs px-2 py-0.5 rounded font-bold hover:bg-amber-400 animate-pulse">Jounin Ol! (1500 BR)</button>`;
+                    canUpgrade = true;
+                } else {
+                    nextRankInfo = `Jounin için ${missing} BR daha lazım`;
+                }
+            } else {
+                nextRankInfo = `Maksimum Rütbe (Jounin)`;
+            }
+
+            return `
+                <div class="space-y-6">
+                    <!-- Üst Bilgi Barı -->
+                    <div class="bg-slate-800 p-4 rounded-xl flex justify-between items-center border border-slate-700">
+                        <div>
+                            <h2 class="text-xl font-bold text-amber-400">Sahibindanime</h2>
+                            <p class="text-xs text-slate-400">${currentUser.email} | Rütbe: <span class="text-amber-300 font-bold">${currentUser.rank}</span></p>
+                            <p class="text-[11px] text-slate-500 mt-1">${nextRankInfo}</p>
+                        </div>
+                        <div class="text-right">
+                            <div class="text-emerald-400 font-bold text-lg">${currentUser.br} BR <span class="text-xs text-slate-400">${currentUser.brc} BRC</span></div>
+                            <button onclick="logout()" class="text-xs text-red-400 hover:underline">Çıkış Yap</button>
+                        </div>
+                    </div>
+
+                    <!-- Sekmeler -->
+                    <div class="flex space-x-2 border-b border-slate-700 pb-2">
+                        <button onclick="switchTab('market')" class="px-4 py-2 rounded ${currentTab === 'market' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 hover:bg-slate-700'}">Pazar Yeri</button>
+                        <button onclick="switchTab('quests')" class="px-4 py-2 rounded ${currentTab === 'quests' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 hover:bg-slate-700'}">Özel Görevler</button>
+                        ${currentUser.isAdmin ? `<button onclick="switchTab('admin')" class="px-4 py-2 rounded ${currentTab === 'admin' ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 hover:bg-slate-700'}">Yönetim Paneli</button>` : ''}
+                    </div>
+
+                    <!-- İçerik Alanı -->
+                    <div id="tab-content">
+                        ${currentTab === 'market' ? renderMarket() : currentTab === 'quests' ? renderQuests() : renderAdmin()}
+                    </div>
+                </div>
+            `;
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            render();
+        }
+
+        function upgradeRank(newRank) {
+            let db = getDB();
+            currentUser.rank = newRank;
+            let uIndex = db.users.findIndex(u => u.email === currentUser.email);
+            db.users[uIndex] = currentUser;
+            saveDB(db);
+            render();
+            alert(`Tebrikler! Artık bir ${newRank} oldun! Yeni görevlerin kilidi açıldı.`);
+        }
+
+        // --- PAZAR YERİ ---
+        function renderMarket() {
+            let db = getDB();
+            return `
+                <div class="space-y-4">
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <h3 class="font-bold text-amber-400 mb-2">İlan Ver</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+                            <input type="text" id="item-title" placeholder="Ürün Adı (Örn: Manga Cilt 1)" class="bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <input type="number" id="item-price" placeholder="Fiyat (BR)" class="bg-slate-900 border border-slate-700 rounded p-2 text-sm">
+                            <button onclick="addListing()" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded p-2 text-sm font-bold">İlanı Yayınla</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        ${db.listings.length === 0 ? '<p class="text-slate-500 col-span-2">Henüz ilan bulunmuyor.</p>' : 
+                          db.listings.map((l, index) => `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex justify-between items-center">
+                                <div>
+                                    <h4 class="font-bold text-lg">${l.title}</h4>
+                                    <p class="text-xs text-slate-400">Satıcı: ${l.seller}</p>
+                                    <p class="text-emerald-400 font-bold mt-1">${l.price} BR</p>
+                                </div>
+                                <button onclick="buyItem(${index})" class="bg-amber-500 hover:bg-amber-600 text-slate-950 px-3 py-1 rounded text-sm font-bold">Satın Al</button>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function addListing() {
+            const title = document.getElementById('item-title').value;
+            const price = parseInt(document.getElementById('item-price').value);
+            if(!title || !price) { alert('Tüm alanları doldurun!'); return; }
+
+            let db = getDB();
+            db.listings.push({ title, price, seller: currentUser.email });
+            saveDB(db);
+            render();
+        }
+
+        function buyItem(index) {
+            let db = getDB();
+            let listing = db.listings[index];
+            if (currentUser.br < listing.price) {
+                alert('Yeterli BR paran yok!');
+                return;
+            }
+            currentUser.br -= listing.price;
+            db.listings.splice(index, 1);
+            
+            let uIndex = db.users.findIndex(u => u.email === currentUser.email);
+            db.users[uIndex] = currentUser;
+
+            saveDB(db);
+            render();
+            alert('Ürün başarıyla satın alındı!');
+        }
+
+        // --- GÖREVLER (RÜTBEYE GÖRE LİSTELEME) ---
+        function renderQuests() {
+            let db = getDB();
+            // Kullanıcının rütbesine göre görevleri filtrele (Genin görevlerini herkes, Chunin/Jounin görevlerini sadece yetkililer/uygun rütbeliler görür)
+            let availableQuests = db.quests.filter(q => {
+                if (q.rank === 'Jounin') return currentUser.rank === 'Jounin';
+                if (q.rank === 'Chunin') return currentUser.rank === 'Chunin' || currentUser.rank === 'Jounin';
+                return true; // Genin görevleri herkesin
+            });
+
+            return `
+                <div class="space-y-4">
+                    <h3 class="font-bold text-amber-400">Görev Panosu (${currentUser.rank} Rütbesi Görevleri)</h3>
+                    <div class="space-y-3">
+                        ${availableQuests.length === 0 ? '<p class="text-slate-500">Bu rütbede henüz görev yok.</p>' :                         availableQuests.map((q) => `
+                            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex justify-between items-center">
+                                <div>
+                                    <div class
+  
